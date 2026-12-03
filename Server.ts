@@ -1012,6 +1012,21 @@ export namespace Chat {
       at.calls[ev.of] = ev.text;
     } else if (ev.kind === "mind") {
       Chat.all(chat, { $: "entry", agent: name, kind: ev.kind, text: ev.text });
+      // Chain-of-thought is agent content, so it persists on its own stream
+      // beside main/tree, in the chat's directory. It is written whether or
+      // not the watchdog exists; the watchdog is not involved.
+      if (ev.text.trim() !== "") {
+        const dir = chat.mem.dir + "/mind";
+        fs.mkdirSync(dir, { recursive: true });
+        const day = new Date().toISOString().slice(0, 10);
+        fs.appendFileSync(dir + "/" + day + ".jsonl", JSON.stringify({
+          kind: "mind",
+          session: chat.session,
+          date: new Date().toISOString(),
+          size: Memory.bytes(ev.text),
+          text: ev.text,
+        }) + "\n");
+      }
       if (agent === null && config.WATCHDOG !== null) {
         Watchdog.mind(chat, ev.text);
       }

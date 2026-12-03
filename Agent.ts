@@ -801,7 +801,7 @@ export namespace Agent {
     // z.ai serialises requests per key; a main call over a long prompt can
     // hold the single-flight far past 15s, so let z.ai calls queue instead
     // of failing the compactor (and the turn behind it)
-    const limit = run.ask.vendor === "zai-api" ? 180000 : 15000;
+    const limit = run.ask.vendor === "zai-api" || run.ask.vendor === "deepseek-api" ? 180000 : 15000;
     const flight = await Promise.race([
       AskAI.wait(run.ask),
       new Promise<null>((done) => setTimeout(() => done(null), limit)),

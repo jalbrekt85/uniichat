@@ -50,6 +50,7 @@ import { Local } from "./Local.ts";
 import { JOBS, Memory, type Given, type Msg as Log, type Share } from "./Memory.ts";
 import { OpenAI, TRANSCRIBER } from "./OpenAI.ts";
 import { Pick, EFFORTS } from "./Pick.ts";
+import { MAIN, COMPACTOR } from "./Models.ts";
 import { Price } from "./Price.ts";
 import { Sessions } from "./Sessions.ts";
 import { MASTER, SEARCHES, Tools, type Agent, type Live, type Moved as Kit } from "./Tools.ts";
@@ -429,6 +430,12 @@ export namespace Chat {
   // the model's context window, read from the model's setting. No constant
   // fallback: a missing window is null, and the eviction hard-errors.
   export function window(chat: Chat): number | null {
+    const main = MAIN.window !== undefined && chat.pick.model === MAIN.model ? MAIN.window : undefined;
+    const comp = COMPACTOR.window !== undefined && chat.pick.model === COMPACTOR.model ? COMPACTOR.window : undefined;
+    const said = main ?? comp;
+    if (said !== undefined) {
+      return said;
+    }
     return chat.pick.vendor === "local-api" ? Local.window(Pick.ask(chat.pick).model) : null;
   }
 
@@ -1002,6 +1009,21 @@ export namespace Chat {
       at.calls[ev.of] = ev.text;
     } else if (ev.kind === "mind") {
       Chat.all(chat, { $: "entry", agent: name, kind: ev.kind, text: ev.text });
+      // Chain-of-thought is agent content, so it persists on its own stream
+      // beside main/tree, in the chat's directory. It is written whether or
+      // not the watchdog exists; the watchdog is not involved.
+      if (ev.text.trim() !== "") {
+        const dir = chat.mem.dir + "/mind";
+        fs.mkdirSync(dir, { recursive: true });
+        const day = new Date().toISOString().slice(0, 10);
+        fs.appendFileSync(dir + "/" + day + ".jsonl", JSON.stringify({
+          kind: "mind",
+          session: chat.session,
+          date: new Date().toISOString(),
+          size: Memory.bytes(ev.text),
+          text: ev.text,
+        }) + "\n");
+      }
       if (agent === null && config.WATCHDOG !== null) {
         Watchdog.mind(chat, ev.text);
       }
